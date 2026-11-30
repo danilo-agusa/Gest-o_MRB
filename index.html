@@ -106,6 +106,7 @@ nav.abas button.on{background:var(--topo);border-color:var(--topo);color:#fff}
 
     <div id="vHoje">
       <div class="aviso-pend oculto" id="avisoPend"></div>
+      <div class="aviso-pend oculto" id="avisoImp"></div>
       <div class="card"><div class="barra">
         <div><h2 id="tituloHoje">Hoje</h2><div class="periodo" id="subHoje" style="text-align:left"></div></div>
         <div class="esp"></div>
@@ -118,6 +119,9 @@ nav.abas button.on{background:var(--topo);border-color:var(--topo);color:#fff}
     </div>
 
     <div id="vCad" class="oculto">
+      <div class="card oculto" id="boxImp"><h2>📥 Pessoas do ERP com ponto registrado</h2>
+        <div class="periodo" style="text-align:left;margin:4px 0 10px" id="txtImp"></div>
+        <button class="bt pri" id="btImp">Importar como ativas</button></div>
       <div class="card"><h2>Cadastro do ponto</h2>
         <div class="periodo" style="text-align:left;margin-top:4px">Cada pessoa aparece aqui sozinha na primeira vez que abre o ponto. Aprove (Ativo), defina a equipe e, se for da gestão, o papel (RH ou Gerente). Só RH e gerente veem esta tela.</div>
       </div>
@@ -215,6 +219,13 @@ async function criarBackendReal() {
     async cadastro() { return (await F.getDocs(F.collection(db, "ponto_cadastro"))).docs.map((d) => ({ uid: d.id, ...d.data() })); },
     async salvarCadastro(uid, c) { await F.setDoc(F.doc(db, "ponto_cadastro", uid), c); },
     async gestores() { return Object.fromEntries((await F.getDocs(F.collection(db, "ponto_gestao"))).docs.map((d) => [d.id, d.data().papel])); },
+    async importaveis(jaTem) {     // só o TI lista usuarios; ficam as pessoas aprovadas, fora do cadastro, que já têm ponto registrado
+      let us = []; try { us = (await F.getDocs(F.collection(db, "usuarios"))).docs.map((d) => ({ uid: d.id, ...d.data() })); } catch { return []; }
+      const cand = us.filter((u) => u.status === "aprovado" && !jaTem.has(u.uid));
+      const tem = await Promise.all(cand.map(async (u) => !(await F.getDocs(F.query(F.collection(db, "ponto", u.uid, "batidas"), F.limit(1)))).empty));
+      return cand.filter((_, i) => tem[i]).map((u) => ({ uid: u.uid, nome: u.nome || u.email || "", email: u.email || "", area: u.area || "" }));
+    },
+    async criarCadastro(uid, c) { await F.setDoc(F.doc(db, "ponto_cadastro", uid), { ...c, criado_em: F.serverTimestamp() }); },
     async setGestor(uid, d) { await F.setDoc(F.doc(db, "ponto_gestao", uid), d); },
     async removerGestor(uid) { await F.deleteDoc(F.doc(db, "ponto_gestao", uid)); },
     async ajustes(uid, iniK, fimK) {
@@ -232,7 +243,7 @@ async function criarBackendReal() {
   };
 }
 function criarBackendDemo() {
-  const pessoas = [{ uid: "a", nome: "Danilo Fornazza" }, { uid: "b", nome: "Maria Souza" }, { uid: "c", nome: "João Pereira" }];
+  const pessoas = [{ uid: "a", nome: "Danilo Fornazza" }, { uid: "b", nome: "Maria Souza" }, { uid: "c", nome: "João Pereira" }, { uid: "d", nome: "Ana Lima" }, { uid: "f", nome: "Carla Dias" }, { uid: "g", nome: "Rui Matos" }];
   const FOTO = "data:image/svg+xml;utf8," + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='160' height='100'><rect width='160' height='100' fill='#9db4c8'/><rect x='55' y='25' width='50' height='75' fill='#5d7a93'/><text x='80' y='18' font-size='11' text-anchor='middle' fill='#fff'>foto da entrada</text></svg>");
   const gerar = (p, i) => {
     const out = [], hoje = new Date();
@@ -259,6 +270,8 @@ function criarBackendDemo() {
   const gest = { g1: "rh" }, ajs = [];
   return {
     gestor: async () => ({ papel: "rh" }),
+    importaveis: async (jaTem) => [{ uid: "f", nome: "Carla Dias", email: "carla@agi", area: "Financeiro" }, { uid: "g", nome: "Rui Matos", email: "rui@agi", area: "Imobiliário" }].filter((x) => !jaTem.has(x.uid)),
+    criarCadastro: async (uid, c) => { cad.push({ uid, ...c }); },
     cadastro: async () => cad.map((c) => ({ ...c })),
     salvarCadastro: async (uid, c) => { Object.assign(cad.find((x) => x.uid === uid), c); },
     gestores: async () => ({ ...gest }),
@@ -462,10 +475,23 @@ async function abrirAba(a) {
   $("vHoje").classList.toggle("oculto", a !== "hoje"); $("vFolha").classList.toggle("oculto", a !== "folha"); $("vCad").classList.toggle("oculto", a !== "cad");
   if (a === "hoje") { await carregarHoje(); timerHoje = setInterval(carregarHoje, 60000); }
   if (a === "folha") await carregar();
-  if (a === "cad") { await carregarCadastro(); desenharCadastro(); }
+  if (a === "cad") { await carregarCadastro(); await procurarImportaveis(); desenharCadastro(); }
 }
 $("abaHoje").onclick = () => abrirAba("hoje"); $("abaFolha").onclick = () => abrirAba("folha"); $("abaCad").onclick = () => abrirAba("cad");
-$("avisoPend").onclick = () => abrirAba("cad");
+$("avisoPend").onclick = () => abrirAba("cad"); $("avisoImp").onclick = () => abrirAba("cad");
+let importaveis = [];
+async function procurarImportaveis() {
+  try { importaveis = await B.importaveis(new Set(cadastro.map((c) => c.uid))); } catch { importaveis = []; }
+  const n = importaveis.length, nomes = importaveis.map((x) => x.nome || x.email).join(", ");
+  $("avisoImp").classList.toggle("oculto", !n); $("avisoImp").textContent = `📥 ${n} pessoa(s) do ERP já têm ponto e ainda não estão no cadastro: ${nomes}. Clique para importar.`;
+  $("boxImp").classList.toggle("oculto", !n); $("txtImp").textContent = `${nomes}. Elas já registraram ponto e ainda não aparecem na gestão. O que já bateram passa a aparecer assim que forem importadas.`;
+}
+$("btImp").onclick = async () => {
+  $("btImp").disabled = true;
+  try { for (const x of importaveis) await B.criarCadastro(x.uid, { nome: x.nome, email: x.email, status: "ativo", equipe: x.area }); $("msgCad").className = "msg ok"; $("msgCad").textContent = `✓ ${importaveis.length} pessoa(s) importada(s) como ativas.`; }
+  catch { $("msgCad").className = "msg erro"; $("msgCad").textContent = "Não consegui importar (sem permissão ou sem internet)."; }
+  $("btImp").disabled = false; await carregarCadastro(); await procurarImportaveis(); desenharCadastro();
+};
 $("eqFolha").onchange = carregar;
 
 /* ============ HOJE ============ */
@@ -757,7 +783,7 @@ const tela = (t) => { $("login").classList.toggle("oculto", t !== "login"); $("p
       if (!g) { await B.logout(); tela("login"); $("msgLogin").textContent = "Esta página é só para a gestão do ponto (TI, RH e gerente)."; return; }
       eu = { uid: u.uid, nome: p.nome || u.email, papel: g.papel };
       $("quem").textContent = `${eu.nome} · ${g.papel === "gerente" ? "Gerente" : g.papel === "ti" ? "TI" : "RH"}`; emissor = eu.nome;
-      tela("painel"); await abrirAba("hoje");
+      tela("painel"); await abrirAba("hoje"); procurarImportaveis();
     } catch { tela("login"); $("msgLogin").textContent = "Não consegui carregar. Tente de novo."; }
   });
 })();
