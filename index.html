@@ -752,10 +752,11 @@ const tela = (t) => { $("login").classList.toggle("oculto", t !== "login"); $("p
     if (!u) { tela("login"); $("quem").textContent = ""; return; }
     try {
       const p = await B.perfil(u.uid);
-      const g = p && p.status === "aprovado" ? await B.gestor(u.uid) : null;
-      if (!g) { await B.logout(); tela("login"); $("msgLogin").textContent = "Esta página é só para a gestão do ponto (RH e gerente)."; return; }
+      let g = p && p.status === "aprovado" ? await B.gestor(u.uid) : null;
+      if (!g && p && p.status === "aprovado" && p.area === "TI") g = { papel: "ti" };
+      if (!g) { await B.logout(); tela("login"); $("msgLogin").textContent = "Esta página é só para a gestão do ponto (TI, RH e gerente)."; return; }
       eu = { uid: u.uid, nome: p.nome || u.email, papel: g.papel };
-      $("quem").textContent = `${eu.nome} · ${g.papel === "gerente" ? "Gerente" : "RH"}`; emissor = eu.nome;
+      $("quem").textContent = `${eu.nome} · ${g.papel === "gerente" ? "Gerente" : g.papel === "ti" ? "TI" : "RH"}`; emissor = eu.nome;
       tela("painel"); await abrirAba("hoje");
     } catch { tela("login"); $("msgLogin").textContent = "Não consegui carregar. Tente de novo."; }
   });
