@@ -51,7 +51,21 @@ tr.det td{background:var(--bg);text-align:left;padding:10px 16px}
 .email{display:grid;grid-template-columns:1fr;gap:10px;margin-top:12px}
 .demo{background:var(--aviso);color:#fff;text-align:center;font-size:13px;padding:4px}
 .zoom{position:fixed;inset:0;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center;z-index:9}.zoom img{max-width:92vw;max-height:92vh;border-radius:8px}
+nav.abas{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+nav.abas button{border:1px solid var(--borda);background:var(--card);color:var(--txt);border-radius:999px;padding:8px 18px;font-weight:600}
+nav.abas button.on{background:var(--topo);border-color:var(--topo);color:#fff}
+.chip{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--chip);color:var(--sub)}
+.chip.trab{background:rgba(43,138,62,.16);color:var(--ok)}.chip.alm{background:rgba(178,106,0,.18);color:var(--aviso)}.chip.sem{background:rgba(201,42,42,.14);color:var(--erro)}
+.aviso-pend{background:rgba(178,106,0,.14);color:var(--aviso);border:1px solid var(--aviso);border-radius:10px;padding:10px 14px;margin-bottom:14px;cursor:pointer}
+.cad input[type=text],.cad select{width:100%;padding:6px 8px}
+.cad td{text-align:left}.cad .sm{font-size:12px;color:var(--sub)}
+.ajuste{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;padding:10px 0}
+.ajuste input[type=time],.ajuste input[type=date],.ajuste input[type=text],.ajuste select{width:100%;padding:8px;border:1px solid var(--borda);border-radius:8px;background:var(--card);color:var(--txt);font:inherit}
+.ajuste .larg{grid-column:1/-1}
+.tag.aj{background:rgba(45,106,159,.18);color:var(--topo)}
+.risca{text-decoration:line-through;opacity:.6}
 @media print{
+  nav.abas,.aviso-pend,#vHoje,#vCad,.nao-imp{display:none!important}
   header,.nav,.barra .bt,#painelEmail,#filtros,.demo,#btnsExport{display:none!important}
   body{background:#fff;color:#000}.card,.kpi{border-color:#999;break-inside:avoid}
   @page{size:A4 portrait;margin:14mm}
@@ -86,6 +100,32 @@ tr.det td{background:var(--bg);text-align:left;padding:10px 16px}
 
   <section id="painel" class="oculto">
     <div id="cabImpressao"><h2>Relatório de ponto</h2><div class="periodo" id="subImp"></div></div>
+    <nav class="abas" id="abas">
+      <button id="abaHoje" class="on">Hoje</button><button id="abaFolha">Folha</button><button id="abaCad">Cadastro <span id="nPend"></span></button>
+    </nav>
+
+    <div id="vHoje">
+      <div class="aviso-pend oculto" id="avisoPend"></div>
+      <div class="card"><div class="barra">
+        <div><h2 id="tituloHoje">Hoje</h2><div class="periodo" id="subHoje" style="text-align:left"></div></div>
+        <div class="esp"></div>
+        <div><label for="buscaHoje">Buscar</label><input id="buscaHoje" type="text" placeholder="nome"></div>
+        <div><label for="eqHoje">Equipe</label><select id="eqHoje"><option value="">Todas</option></select></div>
+        <button id="atualizaHoje" class="bt">↻ Atualizar</button>
+      </div></div>
+      <div class="kpis" id="kpisHoje"></div>
+      <div class="card" style="padding:0;overflow:auto"><table id="tabHoje"></table></div>
+    </div>
+
+    <div id="vCad" class="oculto">
+      <div class="card"><h2>Cadastro do ponto</h2>
+        <div class="periodo" style="text-align:left;margin-top:4px">Cada pessoa aparece aqui sozinha na primeira vez que abre o ponto. Aprove (Ativo), defina a equipe e, se for da gestão, o papel (RH ou Gerente). Só RH e gerente veem esta tela.</div>
+      </div>
+      <div class="card" style="padding:0;overflow:auto"><table class="cad" id="tabCad"></table></div>
+      <div id="msgCad" class="msg"></div>
+    </div>
+
+    <div id="vFolha" class="oculto">
     <div class="card" id="filtros">
       <div class="barra">
         <div class="nav">
@@ -94,6 +134,7 @@ tr.det td{background:var(--bg);text-align:left;padding:10px 16px}
           <button id="prox" title="Próxima folha">▶</button>
         </div>
         <div class="esp"></div>
+        <div><label for="eqFolha">Equipe</label><select id="eqFolha"><option value="">Todas</option></select></div>
         <div><label for="pessoa">Pessoa</label><select id="pessoa"><option value="">Todas</option></select></div>
       </div>
     </div>
@@ -115,6 +156,7 @@ tr.det td{background:var(--bg);text-align:left;padding:10px 16px}
         <div class="periodo" style="text-align:left">Abre o seu e-mail (Outlook, Gmail…) com o Excel anexado ou, se o aparelho não permitir, baixa o arquivo e preenche a mensagem para você anexar.</div>
       </div>
       <div id="msgEx" class="msg"></div>
+    </div>
     </div>
   </section>
 </main>
@@ -169,7 +211,21 @@ async function criarBackendReal() {
     login: (e, s) => A.signInWithEmailAndPassword(auth, e, s),
     logout: () => A.signOut(auth),
     async perfil(uid) { const s = await F.getDoc(F.doc(db, "usuarios", uid)); return s.exists() ? s.data() : null; },
-    async pessoas() { return (await F.getDocs(F.collection(db, "usuarios"))).docs.map((d) => ({ uid: d.id, nome: d.data().nome || d.data().email, status: d.data().status })).filter((p) => p.status === "aprovado"); },
+    async gestor(uid) { const s = await F.getDoc(F.doc(db, "ponto_gestao", uid)); return s.exists() ? s.data() : null; },
+    async cadastro() { return (await F.getDocs(F.collection(db, "ponto_cadastro"))).docs.map((d) => ({ uid: d.id, ...d.data() })); },
+    async salvarCadastro(uid, c) { await F.setDoc(F.doc(db, "ponto_cadastro", uid), c); },
+    async gestores() { return Object.fromEntries((await F.getDocs(F.collection(db, "ponto_gestao"))).docs.map((d) => [d.id, d.data().papel])); },
+    async setGestor(uid, d) { await F.setDoc(F.doc(db, "ponto_gestao", uid), d); },
+    async removerGestor(uid) { await F.deleteDoc(F.doc(db, "ponto_gestao", uid)); },
+    async ajustes(uid, iniK, fimK) {
+      const q = F.query(F.collection(db, "ponto", uid, "ajustes"), F.where("dia", ">=", iniK), F.where("dia", "<=", fimK), F.orderBy("dia"));
+      return (await F.getDocs(q)).docs.map((d) => ({ id: d.id, ...d.data(), data_hora: d.data().data_hora?.toDate?.(), criado_em: d.data().criado_em?.toDate?.() }));
+    },
+    async ajustar(uid, a) {
+      const doc = { tipo: a.tipo, acao: a.acao, dia: a.dia, motivo: a.motivo, por: auth.currentUser.uid, por_nome: a.por_nome, criado_em: F.serverTimestamp() };
+      if (a.acao === "definir") doc.data_hora = F.Timestamp.fromDate(a.data_hora);
+      await F.addDoc(F.collection(db, "ponto", uid, "ajustes"), doc);
+    },
     async batidas(uid, de, ate) {
       return docsPeriodo(F, F.collection(db, "ponto", uid, "batidas"), de, ate);
     },
@@ -193,27 +249,55 @@ function criarBackendDemo() {
   };
   const todas = Object.fromEntries(pessoas.map((p, i) => [p.uid, gerar(p, i)]));
   let usuario = null, ouvinte = null;
+  const cad = [
+    { uid: "a", nome: "Danilo Fornazza", email: "danilo@agi", status: "ativo", equipe: "Financeiro" },
+    { uid: "b", nome: "Maria Souza", email: "maria@agi", status: "ativo", equipe: "Financeiro" },
+    { uid: "c", nome: "João Pereira", email: "joao@agi", status: "ativo", equipe: "Imobiliário" },
+    { uid: "d", nome: "Ana Lima", email: "ana@agi", status: "pendente", equipe: "" },
+    { uid: "e", nome: "Pedro Alves", email: "pedro@agi", status: "inativo", equipe: "Imobiliário" },
+  ];
+  const gest = { g1: "rh" }, ajs = [];
   return {
+    gestor: async () => ({ papel: "rh" }),
+    cadastro: async () => cad.map((c) => ({ ...c })),
+    salvarCadastro: async (uid, c) => { Object.assign(cad.find((x) => x.uid === uid), c); },
+    gestores: async () => ({ ...gest }),
+    setGestor: async (uid, d) => { gest[uid] = d.papel; },
+    removerGestor: async (uid) => { delete gest[uid]; },
+    ajustes: async (uid, iniK, fimK) => ajs.filter((a) => a.uid === uid && a.dia >= iniK && a.dia <= fimK),
+    ajustar: async (uid, a) => { ajs.push({ id: String(ajs.length), uid, ...a, por: "g1", criado_em: new Date() }); },
     onUser: (cb) => { ouvinte = cb; setTimeout(() => cb(usuario), 0); },
     login: async () => { usuario = { uid: "a", email: "demo@agi" }; ouvinte(usuario); },
     logout: async () => { usuario = null; ouvinte(null); },
-    perfil: async () => ({ nome: "Danilo (demo)", area: "TI", status: "aprovado" }),
-    pessoas: async () => pessoas,
-    batidas: async (uid, de, ate) => todas[uid].filter((b) => b.criado_em >= de && b.criado_em < ate).sort((x, y) => x.criado_em - y.criado_em),
+    perfil: async () => ({ nome: "RH (demo)", area: "Financeiro", status: "aprovado" }),
+    batidas: async (uid, de, ate) => (todas[uid] || []).filter((b) => b.criado_em >= de && b.criado_em < ate).sort((x, y) => x.criado_em - y.criado_em),
   };
 }
 
 /* ============ DADOS → DIAS ============ */
-function montarDias(batidas) {
+function montarDias(batidas, ajustes = []) {
+  // Ajustes da gestão: valem sobre o horário original (que fica na lista, riscado). Vale o último ajuste de cada dia/tipo.
+  const ult = new Map();
+  for (const a of [...ajustes].sort((x, y) => (x.criado_em || 0) - (y.criado_em || 0))) ult.set(a.dia + a.tipo, a);
+  const lote = batidas.map((b) => (ult.has(chaveDia(b.criado_em) + b.tipo) ? { ...b, substituida: true } : b));
+  for (const a of ult.values()) {
+    lote.push(a.acao === "remover"
+      ? { id: "aj" + a.id, tipo: a.tipo, metodo: "ajuste", removido: true, criado_em: new Date(`${a.dia}T12:00:00-03:00`), justificativa: a.motivo, por_nome: a.por_nome }
+      : { id: "aj" + a.id, tipo: a.tipo, metodo: "ajuste", criado_em: a.data_hora, justificativa: a.motivo, por_nome: a.por_nome });
+  }
+  lote.sort((x, y) => x.criado_em - y.criado_em);
   const porDia = new Map();
-  for (const b of batidas) { const k = chaveDia(b.criado_em); (porDia.get(k) || porDia.set(k, []).get(k)).push(b); }
+  for (const b of lote) { const k = chaveDia(b.criado_em); (porDia.get(k) || porDia.set(k, []).get(k)).push(b); }
   return [...porDia.entries()].sort().map(([k, lista]) => {
-    const pega = (t, ultima) => { const x = lista.filter((b) => b.tipo === t); return x.length ? (ultima ? x[x.length - 1] : x[0]).criado_em : null; };
+    const vale = (b) => !b.substituida && !b.removido;
+    const pega = (t, ultima) => { const x = lista.filter((b) => b.tipo === t && vale(b)); return x.length ? (ultima ? x[x.length - 1] : x[0]).criado_em : null; };
     const e = pega("entrada"), sa = pega("saida_almoco"), va = pega("volta_almoco"), s = pega("saida", true);
     const completo = !!(e && sa && va && s);
     const min = e && s ? Math.max(0, Math.round((s - e) / 60000) - ALMOCO_PADRAO_MIN) : null;
-    return { dia: k, e, sa, va, s, completo, min, lista, justs: [...new Set(lista.filter((b) => b.metodo === "justificativa").map((b) => b.justificativa))],
-             metodos: [...new Set(lista.map((b) => b.metodo).filter((m) => m !== "simples"))] };
+    const reais = lista.filter(vale);
+    return { dia: k, e, sa, va, s, completo, min, lista, justs: [...new Set(reais.filter((b) => b.metodo === "justificativa").map((b) => b.justificativa))],
+             ajustes: lista.filter((b) => b.metodo === "ajuste").map((b) => `${NOME_TIPO[b.tipo]} ${b.removido ? "removido" : "ajustado"}: ${b.justificativa}`),
+             metodos: [...new Set(reais.map((b) => b.metodo).filter((m) => m !== "simples"))] };
   });
 }
 
@@ -243,8 +327,8 @@ async function docsPeriodo(F, ref, de, ate) {   // pontos reais (criado_em) + ma
 }
 function tagMetodo(m, just) {
   const t = document.createElement("span");
-  t.className = "tag " + (m === "justificativa" || m === "app" ? "just" : "ok");
-  t.textContent = m === "gps" ? "📍 local" : m === "foto" ? "📷 foto" : m === "simples" ? "✓ horário" : m === "app" ? "✍️ manual (app)" : (just || "justificado");
+  t.className = "tag " + (m === "ajuste" ? "aj" : m === "justificativa" || m === "app" ? "just" : "ok");
+  t.textContent = m === "gps" ? "📍 local" : m === "foto" ? "📷 foto" : m === "simples" ? "✓ horário" : m === "app" ? "✍️ manual (app)" : m === "ajuste" ? "🛠 ajustado pela gestão" : (just || "justificado");
   return t;
 }
 async function carregar() {
@@ -252,10 +336,11 @@ async function carregar() {
   $("tituloFolha").textContent = folha.nome; $("periodo").textContent = folha.texto;
   $("cabImpressao").firstChild.textContent = `Relatório de ponto · ${folha.nome}`; $("subImp").textContent = `Período ${folha.texto} · emitido em ${emissao()}${emissor ? " por " + emissor : ""}`;
   $("lista").innerHTML = '<div class="card vazio">Carregando…</div>';
-  const alvo = $("pessoa").value ? pessoas.filter((p) => p.uid === $("pessoa").value) : pessoas;
+  const alvo = pessoas.filter((p) => (!$("pessoa").value || p.uid === $("pessoa").value) && (!$("eqFolha").value || p.equipe === $("eqFolha").value));
   try {
     dados = await Promise.all(alvo.map(async (p) => {
-      const dias = montarDias(await B.batidas(p.uid, folha.de, folha.ate));
+      const [bat, aj] = await Promise.all([B.batidas(p.uid, folha.de, folha.ate), B.ajustes(p.uid, folha.iniK, folha.fimK)]);
+      const dias = montarDias(bat, aj);
       const total = dias.reduce((s, d) => s + (d.min || 0), 0);
       return { pessoa: p, dias, resumo: { dias: dias.length, incompletos: dias.filter((d) => !d.completo).length,
                justificados: dias.filter((d) => d.justs.length).length, min: total } };
@@ -276,7 +361,9 @@ function desenhar() {
     const h = document.createElement("h2"); h.textContent = pessoa.nome;
     const r = document.createElement("div"); r.className = "res";
     r.textContent = `${resumo.dias} dia(s) · ${fmtMin(resumo.min)} trabalhadas · ${resumo.justificados} justificado(s) · ${resumo.incompletos} incompleto(s)`;
-    cab.append(h, r); box.appendChild(cab);
+    const bNovo = document.createElement("button"); bNovo.className = "bt nao-imp"; bNovo.textContent = "＋ Lançar horário";
+    bNovo.onclick = () => { const f = formAjuste(pessoa, null); cab.after(f); f.style.padding = "0 16px 12px"; bNovo.disabled = true; };
+    cab.append(h, r, bNovo); box.appendChild(cab);
     if (!dias.length) { const v = document.createElement("div"); v.className = "vazio"; v.textContent = "Nenhuma batida nesta folha."; box.appendChild(v); lista.appendChild(box); continue; }
     const tb = document.createElement("table");
     tb.innerHTML = "<thead><tr><th class='esq'>Dia</th><th>Entrada</th><th>Saída alm.</th><th>Volta alm.</th><th>Saída</th><th>Horas</th><th class='esq'>Origem</th></tr></thead>";
@@ -293,13 +380,21 @@ function desenhar() {
       const ul = document.createElement("ul");
       for (const b of d.lista) {
         const li = document.createElement("li");
-        const a = document.createElement("span"); a.textContent = `${fmtHora(b.criado_em)} · ${NOME_TIPO[b.tipo] || b.tipo}`; li.appendChild(a);
+        const a = document.createElement("span");
+        a.textContent = b.removido ? `${NOME_TIPO[b.tipo] || b.tipo} · horário removido` : `${fmtHora(b.criado_em)} · ${NOME_TIPO[b.tipo] || b.tipo}`;
+        if (b.substituida) a.classList.add("risca");
+        li.appendChild(a);
         li.appendChild(tagMetodo(b.metodo, b.justificativa));
+        if (b.substituida) { const x = document.createElement("span"); x.className = "periodo"; x.textContent = "original, substituído por ajuste"; li.appendChild(x); }
+        if (b.metodo === "ajuste") { const x = document.createElement("span"); x.className = "periodo"; x.textContent = `${b.justificativa} (por ${b.por_nome || "gestão"})`; li.appendChild(x); }
         if (b.distancia != null) { const x = document.createElement("span"); x.className = "periodo"; x.textContent = `a ${b.distancia} m do escritório (GPS ±${b.precisao ?? "?"} m)`; li.appendChild(x); }
         if (b.foto) { const im = document.createElement("img"); im.src = b.foto; im.alt = "Foto da entrada"; im.onclick = (e) => { e.stopPropagation(); $("zoom").firstChild.src = b.foto; $("zoom").classList.remove("oculto"); }; li.appendChild(im); }
         ul.appendChild(li);
       }
-      td.appendChild(ul); det.appendChild(td); corpo.appendChild(det);
+      td.appendChild(ul);
+      const bAj = document.createElement("button"); bAj.className = "bt nao-imp"; bAj.textContent = "🛠 Ajustar este dia"; bAj.style.marginTop = "8px";
+      bAj.onclick = (e) => { e.stopPropagation(); bAj.replaceWith(formAjuste(pessoa, d.dia)); };
+      td.appendChild(bAj); det.appendChild(td); corpo.appendChild(det);
       tr.onclick = () => det.classList.toggle("oculto");
     }
     tb.appendChild(corpo); box.appendChild(tb);
@@ -316,6 +411,138 @@ $("ant").onclick = () => { mudarFolha(-1); carregar(); };
 $("prox").onclick = () => { mudarFolha(+1); carregar(); };
 $("pessoa").onchange = carregar;
 
+/* ============ AJUSTE DA GESTÃO ============ */
+function formAjuste(pessoa, dia) {
+  const f = document.createElement("div"); f.className = "ajuste nao-imp";
+  f.innerHTML = (dia ? "" : '<div><label>Dia</label><input type="date" class="fDia"></div>') +
+    `<div><label>Horário</label><select class="fTipo">${TIPOS.map(([k, n]) => `<option value="${k}">${n}</option>`).join("")}</select></div>
+     <div><label>Hora</label><input type="time" class="fHora"></div>
+     <div class="larg"><label>Motivo (obrigatório; fica registrado com seu nome)</label><input type="text" class="fMot" maxlength="200" placeholder="ex.: esqueceu de bater, confirmado com o gestor"></div>
+     <div class="larg"><button class="bt pri fSalvar">Salvar ajuste</button> <button class="bt fRemover">Remover este horário</button> <button class="bt fCancelar">Cancelar</button> <span class="msg erro fMsg"></span></div>`;
+  const q = (c) => f.querySelector(c), erro = (t) => { q(".fMsg").textContent = t; };
+  const enviar = async (acao) => {
+    const diaK = dia || q(".fDia").value, hora = q(".fHora").value, motivo = q(".fMot").value.trim();
+    if (!diaK) return erro("Escolha o dia.");
+    if (acao === "definir" && !hora) return erro("Informe a hora.");
+    if (motivo.length < 3) return erro("Escreva o motivo.");
+    const dh = acao === "definir" ? new Date(`${diaK}T${hora}:00-03:00`) : undefined;
+    if (dh && dh > new Date()) return erro("Esse horário ainda não aconteceu.");
+    erro(""); f.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    try { await B.ajustar(pessoa.uid, { tipo: q(".fTipo").value, acao, dia: diaK, motivo, por_nome: eu.nome, data_hora: dh }); }
+    catch { erro("Não consegui salvar (sem permissão ou sem internet)."); f.querySelectorAll("button").forEach((b) => { b.disabled = false; }); return; }
+    await carregar(); aviso(`✓ Ajuste salvo para ${pessoa.nome} (${diaK.split("-").reverse().join("/")}).`);
+  };
+  q(".fSalvar").onclick = (e) => { e.stopPropagation(); enviar("definir"); };
+  q(".fRemover").onclick = (e) => { e.stopPropagation(); enviar("remover"); };
+  q(".fCancelar").onclick = (e) => { e.stopPropagation(); carregar(); };
+  return f;
+}
+
+/* ============ ABAS ============ */
+let eu = null, cadastro = [], gestores = {}, timerHoje = null;
+const ativos = () => cadastro.filter((c) => c.status === "ativo");
+function preencherEquipes() {
+  const eq = [...new Set(ativos().map((c) => c.equipe).filter(Boolean))].sort();
+  for (const id of ["eqHoje", "eqFolha"]) { const sel = $(id), v = sel.value; sel.innerHTML = '<option value="">Todas</option>'; eq.forEach((e) => { const o = document.createElement("option"); o.value = e; o.textContent = e; sel.appendChild(o); }); sel.value = eq.includes(v) ? v : ""; }
+  $("pessoa").innerHTML = '<option value="">Todas</option>'; pessoas.forEach((p) => { const o = document.createElement("option"); o.value = p.uid; o.textContent = p.nome; $("pessoa").appendChild(o); });
+}
+async function carregarCadastro() {
+  [cadastro, gestores] = await Promise.all([B.cadastro(), B.gestores()]);
+  cadastro.sort((a, b) => (a.nome || "").localeCompare(b.nome || "", "pt-BR"));
+  pessoas = ativos().map((c) => ({ uid: c.uid, nome: c.nome || c.email, equipe: c.equipe || "" }));
+  preencherEquipes();
+  const pend = cadastro.filter((c) => c.status === "pendente").length;
+  $("nPend").textContent = pend ? `(${pend})` : "";
+  $("avisoPend").classList.toggle("oculto", !pend);
+  $("avisoPend").textContent = `⏳ ${pend} pessoa(s) aguardando aprovação no Cadastro.`;
+}
+async function abrirAba(a) {
+  clearInterval(timerHoje);
+  for (const [id, v] of [["abaHoje", "hoje"], ["abaFolha", "folha"], ["abaCad", "cad"]]) $(id).classList.toggle("on", a === v);
+  $("vHoje").classList.toggle("oculto", a !== "hoje"); $("vFolha").classList.toggle("oculto", a !== "folha"); $("vCad").classList.toggle("oculto", a !== "cad");
+  if (a === "hoje") { await carregarHoje(); timerHoje = setInterval(carregarHoje, 60000); }
+  if (a === "folha") await carregar();
+  if (a === "cad") { await carregarCadastro(); desenharCadastro(); }
+}
+$("abaHoje").onclick = () => abrirAba("hoje"); $("abaFolha").onclick = () => abrirAba("folha"); $("abaCad").onclick = () => abrirAba("cad");
+$("avisoPend").onclick = () => abrirAba("cad");
+$("eqFolha").onchange = carregar;
+
+/* ============ HOJE ============ */
+function statusDoDia(d) {
+  if (!d || (!d.e && !d.sa && !d.va && !d.s)) return ["sem", "Ainda não bateu"];
+  if (d.s) return ["", "Saiu"];
+  if (d.sa && !d.va) return ["alm", "No almoço"];
+  return ["trab", "Trabalhando"];
+}
+let linhasHoje = [];
+async function carregarHoje() {
+  const hoje = chaveDia(new Date()), de = new Date(`${hoje}T00:00:00-03:00`), ate = new Date(de.getTime() + 86400000);
+  $("tituloHoje").textContent = "Hoje"; $("subHoje").textContent = `${fmtDia(hoje)} · atualizado às ${fmtHora(new Date())}`;
+  try {
+    await carregarCadastro();
+    linhasHoje = await Promise.all(pessoas.map(async (p) => {
+      const [bat, aj] = await Promise.all([B.batidas(p.uid, de, ate), B.ajustes(p.uid, hoje, hoje)]);
+      return { p, d: montarDias(bat, aj).find((x) => x.dia === hoje) || null };
+    }));
+  } catch { $("tabHoje").innerHTML = '<tr><td class="vazio erro">Não consegui carregar (sem permissão ou sem internet).</td></tr>'; return; }
+  desenharHoje();
+}
+function desenharHoje() {
+  const busca = $("buscaHoje").value.trim().toLowerCase(), eq = $("eqHoje").value;
+  const linhas = linhasHoje.filter(({ p }) => (!eq || p.equipe === eq) && (!busca || p.nome.toLowerCase().includes(busca)));
+  const cont = { trab: 0, alm: 0, "": 0, sem: 0 }; linhas.forEach(({ d }) => { cont[statusDoDia(d)[0]]++; });
+  $("kpisHoje").innerHTML = "";
+  for (const [rot, val] of [["Pessoas", linhas.length], ["Trabalhando", cont.trab], ["No almoço", cont.alm], ["Já saíram", cont[""]], ["Sem batida", cont.sem]]) {
+    const k = document.createElement("div"); k.className = "kpi"; k.innerHTML = "<span></span><b></b>"; k.firstChild.textContent = rot; k.lastChild.textContent = val; $("kpisHoje").appendChild(k);
+  }
+  const t = $("tabHoje"); t.innerHTML = "<thead><tr><th class='esq'>Pessoa</th><th class='esq'>Equipe</th><th>Status</th><th>Entrada</th><th>Saída alm.</th><th>Volta alm.</th><th>Saída</th><th class='esq'>Origem</th></tr></thead>";
+  const corpo = document.createElement("tbody");
+  if (!linhas.length) { const tr = document.createElement("tr"); tr.innerHTML = '<td colspan="8" class="vazio">Ninguém para mostrar. Aprove pessoas na aba Cadastro.</td>'; corpo.appendChild(tr); }
+  for (const { p, d } of linhas) {
+    const tr = document.createElement("tr"); const [cls, txt] = statusDoDia(d);
+    const c = (v, k) => { const td = document.createElement("td"); if (k) td.className = k; td.textContent = v; tr.appendChild(td); return td; };
+    c(p.nome, "esq"); c(p.equipe || "—", "esq");
+    const st = document.createElement("td"); const ch = document.createElement("span"); ch.className = "chip " + cls; ch.textContent = txt; st.appendChild(ch); tr.appendChild(st);
+    c(fmtHora(d?.e)); c(fmtHora(d?.sa)); c(fmtHora(d?.va)); c(fmtHora(d?.s));
+    const o = document.createElement("td"); o.className = "esq";
+    for (const m of d?.metodos || []) o.appendChild(tagMetodo(m, m === "justificativa" ? d.justs.join(", ") : ""));
+    tr.appendChild(o); corpo.appendChild(tr);
+  }
+  t.appendChild(corpo);
+}
+$("buscaHoje").oninput = desenharHoje; $("eqHoje").onchange = desenharHoje; $("atualizaHoje").onclick = carregarHoje;
+
+/* ============ CADASTRO ============ */
+function desenharCadastro() {
+  const t = $("tabCad"); t.innerHTML = "<thead><tr><th class='esq'>Pessoa</th><th class='esq'>Equipe</th><th class='esq'>Status</th><th class='esq'>Papel na gestão</th><th></th></tr></thead>";
+  const corpo = document.createElement("tbody");
+  if (!cadastro.length) corpo.innerHTML = '<tr><td colspan="5" class="vazio">Ninguém cadastrado ainda. As pessoas aparecem aqui quando abrem o ponto pela primeira vez.</td></tr>';
+  for (const c of cadastro) {
+    const tr = document.createElement("tr"), eSou = c.uid === eu.uid;
+    const td0 = document.createElement("td"); td0.innerHTML = "<b></b><div class='sm'></div>"; td0.firstChild.textContent = c.nome || "(sem nome)"; td0.lastChild.textContent = c.email || ""; tr.appendChild(td0);
+    const td1 = document.createElement("td"); const eq = document.createElement("input"); eq.type = "text"; eq.maxLength = 40; eq.value = c.equipe || ""; td1.appendChild(eq); tr.appendChild(td1);
+    const td2 = document.createElement("td"); const st = document.createElement("select");
+    for (const [v, n] of [["pendente", "Pendente"], ["ativo", "Ativo"], ["inativo", "Inativo"]]) { const o = document.createElement("option"); o.value = v; o.textContent = n; st.appendChild(o); }
+    st.value = c.status || "pendente"; td2.appendChild(st); tr.appendChild(td2);
+    const td3 = document.createElement("td"); const pp = document.createElement("select");
+    for (const [v, n] of [["", "— (só bate ponto)"], ["rh", "RH"], ["gerente", "Gerente"]]) { const o = document.createElement("option"); o.value = v; o.textContent = n; pp.appendChild(o); }
+    pp.value = gestores[c.uid] || ""; if (eSou) pp.disabled = true; td3.appendChild(pp); tr.appendChild(td3);
+    const td4 = document.createElement("td"); const bt = document.createElement("button"); bt.className = "bt pri"; bt.textContent = "Salvar"; td4.appendChild(bt); tr.appendChild(td4);
+    bt.onclick = async () => {
+      bt.disabled = true; $("msgCad").className = "msg"; $("msgCad").textContent = "";
+      try {
+        await B.salvarCadastro(c.uid, { nome: c.nome || "", email: c.email || "", status: st.value, equipe: eq.value.trim(), criado_em: c.criado_em });
+        const novo = pp.value, velho = gestores[c.uid] || "";
+        if (!eSou && novo !== velho) { if (novo) await B.setGestor(c.uid, { papel: novo, nome: c.nome || "", email: c.email || "", por: eu.uid }); else await B.removerGestor(c.uid); }
+        await carregarCadastro(); desenharCadastro(); $("msgCad").className = "msg ok"; $("msgCad").textContent = `✓ ${c.nome || c.email} salvo(a).`;
+      } catch { $("msgCad").className = "msg erro"; $("msgCad").textContent = "Não consegui salvar (sem permissão ou sem internet)."; bt.disabled = false; }
+    };
+    corpo.appendChild(tr);
+  }
+  t.appendChild(corpo);
+}
+
 /* ============ EXPORTAR ============ */
 function carregarExcelJS() {
   if (window.ExcelJS) return Promise.resolve();
@@ -325,7 +552,7 @@ const AZUL = "FF2D6A9F", FAIXA = "FFE8F0F8", CINZA = "FF66727F", LINHA = "FFD5DB
 const FINA = { style: "thin", color: { argb: LINHA } };
 const BORDAS = { top: FINA, left: FINA, bottom: FINA, right: FINA };
 const DIAS_SEM = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const NOME_METODO = { gps: "Localização", foto: "Foto", justificativa: "Justificativa", simples: "Registro simples", app: "Manual (app)" };
+const NOME_METODO = { gps: "Localização", foto: "Foto", justificativa: "Justificativa", simples: "Registro simples", app: "Manual (app)", ajuste: "Ajuste da gestão" };
 const minDoDia = (d) => { if (!d) return null; const [h, m] = fmtHora(d).split(":").map(Number); return h * 60 + m; };
 const emissao = () => new Date().toLocaleString("pt-BR", { timeZone: FUSO, dateStyle: "short", timeStyle: "short" });
 let emissor = "";
@@ -434,7 +661,7 @@ async function montarExcel() {
         const met = info ? info.metodos.map((m) => NOME_METODO[m] || m).join(" + ") : "Sem registro";
         const temJust = info && info.metodos.includes("justificativa");
         celula(ws, `I${linha}`, met, { italic: sem, cor: sem ? CINZA : temJust ? AMBAR : VERDE });
-        const obs = []; if (info && !info.completo) obs.push("Batidas incompletas"); if (info?.justs.length) obs.push(info.justs.join(", "));
+        const obs = []; if (info && !info.completo) obs.push("Batidas incompletas"); if (info?.justs.length) obs.push(info.justs.join(", ")); if (info?.ajustes?.length) obs.push(info.ajustes.join("; "));
         celula(ws, `J${linha}`, obs.join(" · ") || null, { al: "left", indent: 1, cor: info && !info.completo ? VERM : CINZA });
         somaSem += info?.min || 0; linha++;
       }
@@ -466,11 +693,11 @@ async function montarExcel() {
     const [y, m, dd] = d.dia.split("-").map(Number), fundo = (lb % 2) ? undefined : ZEBRA;
     celula(bs, `A${lb}`, pessoa.nome, { al: "left", indent: 1, fundo });
     celula(bs, `B${lb}`, new Date(Date.UTC(y, m - 1, dd)), { fmt: "dd/mm/yyyy", fundo });
-    celula(bs, `C${lb}`, minDoDia(b.criado_em) / 1440, { fmt: "hh:mm", fundo });
+    celula(bs, `C${lb}`, b.removido ? null : minDoDia(b.criado_em) / 1440, { fmt: "hh:mm", fundo });
     celula(bs, `D${lb}`, NOME_TIPO[b.tipo] || b.tipo, { fundo });
-    celula(bs, `E${lb}`, NOME_METODO[b.metodo] || b.metodo, { fundo, cor: (b.metodo === "justificativa" || b.metodo === "app") ? AMBAR : VERDE });
+    celula(bs, `E${lb}`, NOME_METODO[b.metodo] || b.metodo, { fundo, cor: (b.metodo === "justificativa" || b.metodo === "app" || b.metodo === "ajuste") ? AMBAR : VERDE });
     celula(bs, `F${lb}`, b.distancia != null ? `${b.distancia} m` : null, { fundo }); celula(bs, `G${lb}`, b.precisao != null ? `±${b.precisao} m` : null, { fundo });
-    celula(bs, `H${lb}`, b.justificativa || null, { al: "left", indent: 1, fundo }); lb++;
+    celula(bs, `H${lb}`, b.substituida ? "Original — substituído por ajuste da gestão" : b.removido ? `Horário removido por ${b.por_nome || "gestão"}: ${b.justificativa}` : b.metodo === "ajuste" ? `Ajustado por ${b.por_nome || "gestão"}: ${b.justificativa}` : (b.justificativa || null), { al: "left", indent: 1, fundo }); lb++;
   }
   bs.autoFilter = { from: "A1", to: `H${Math.max(lb - 1, 1)}` };
 
@@ -525,16 +752,15 @@ const tela = (t) => { $("login").classList.toggle("oculto", t !== "login"); $("p
     if (!u) { tela("login"); $("quem").textContent = ""; return; }
     try {
       const p = await B.perfil(u.uid);
-      if (!p || p.status !== "aprovado" || p.area !== "TI") { await B.logout(); tela("login"); $("msgLogin").textContent = "Esta página é só para a gestão (área TI)."; return; }
-      $("quem").textContent = p.nome || u.email; emissor = p.nome || u.email;
-      pessoas = await B.pessoas();
-      $("pessoa").innerHTML = '<option value="">Todas</option>' + pessoas.map((x) => `<option value="${x.uid}"></option>`).join("");
-      [...$("pessoa").options].slice(1).forEach((o, i) => { o.textContent = pessoas[i].nome; });
-      tela("painel"); await carregar();
+      const g = p && p.status === "aprovado" ? await B.gestor(u.uid) : null;
+      if (!g) { await B.logout(); tela("login"); $("msgLogin").textContent = "Esta página é só para a gestão do ponto (RH e gerente)."; return; }
+      eu = { uid: u.uid, nome: p.nome || u.email, papel: g.papel };
+      $("quem").textContent = `${eu.nome} · ${g.papel === "gerente" ? "Gerente" : "RH"}`; emissor = eu.nome;
+      tela("painel"); await abrirAba("hoje");
     } catch { tela("login"); $("msgLogin").textContent = "Não consegui carregar. Tente de novo."; }
   });
 })();
-window.__gestao = { folhaDe, montarDias, get dados() { return dados; } };
+window.__gestao = { folhaDe, montarDias, abrirAba, get dados() { return dados; } };
 </script>
 </body>
 </html>
